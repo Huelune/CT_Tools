@@ -35,11 +35,12 @@ class CtTestsTest(unittest.TestCase):
             f.write(data)
 
     def run_tool(self, target):
-        lines = ct_tests.run(target)
+        out = os.path.join(self.tmp.name, 'secret_out.csv')
+        lines = ct_tests.run(target, out)
         text = '\n'.join(lines)
         self.assertNotIn('secret', text.lower())
         self.assertLessEqual(len(lines), 40)
-        with open(os.path.join(tempfile.gettempdir(), ct_tests.OUT_NAME), encoding='utf-8-sig', newline='') as f:
+        with open(out, encoding='utf-8-sig', newline='') as f:
             return text, {r[0]: r[1:] for r in list(csv.reader(f))[1:]}
 
     def test_folder(self):
@@ -59,6 +60,18 @@ class CtTestsTest(unittest.TestCase):
         self.assertIn('테스트 이름을 뽑음: 2개', text)
         self.assertIn('5번째 2개', text)
         self.assertIn('1자 2개', text)
+
+    def test_default_output_is_cwd(self):
+        self.write('secret_a.utest', body('secret_a', 'SECRET_Name_001'))
+        old = os.getcwd()
+        os.chdir(self.tmp.name)
+        try:
+            text = '\n'.join(ct_tests.run(self.dir))
+            self.assertTrue(os.path.exists(os.path.join(self.tmp.name, ct_tests.OUT_NAME)))
+        finally:
+            os.chdir(old)
+        self.assertIn('실행한 폴더의 ct_tests.csv', text)
+        self.assertNotIn('secret', text.lower())
 
     def test_missing(self):
         text = '\n'.join(ct_tests.run(os.path.join(self.dir, 'secret_missing')))

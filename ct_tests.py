@@ -1,8 +1,8 @@
 """CT 테스트 파일에서 테스트 이름을 뽑아 '파일명 -> 테스트 이름' 표를 만든다.
 
-화면에는 개수만 찍는다. 표는 임시 폴더의 ct_tests.csv 에 쓴다(그 파일은 밖으로 보내지 않는다).
+화면에는 개수만 찍는다. 표는 실행한 폴더의 ct_tests.csv 또는 지정한 파일에 쓴다(밖으로 보내지 않는다).
 
-사용: python ct_tests.py "<테스트 파일들이 든 폴더>"
+사용: python ct_tests.py "<테스트 파일들이 든 폴더>" ["<표를 쓸 csv 파일>"]
 
 파일 형식(견본 파일 하나를 보고 추정):
   00 01, 1바이트 길이, 클래스 이름, ... 그 뒤로 문자열마다 fc, 길이, 글자들.
@@ -86,8 +86,8 @@ def tally(counter, unit):
     return ', '.join('%s%s %d개' % (k, unit, n) for k, n in counter.most_common(5)) or '없음'
 
 
-def run(target):
-    """화면에 찍을 줄들을 돌려준다. 표는 임시 폴더에 쓴다."""
+def run(target, out_path=None):
+    """화면에 찍을 줄들을 돌려준다. 표는 out_path(없으면 실행한 폴더의 ct_tests.csv)에 쓴다."""
     tmp = tempfile.gettempdir()
     try:
         if os.path.isdir(target):
@@ -117,7 +117,7 @@ def run(target):
                 anchors[anchor + 1] += 1
             if gap is not None:
                 gaps[gap] += 1
-        with open(os.path.join(tmp, OUT_NAME), 'w', newline='', encoding='utf-8-sig') as f:
+        with open(out_path or OUT_NAME, 'w', newline='', encoding='utf-8-sig') as f:
             csv.writer(f).writerows([('파일', '테스트 이름', '상태')] + rows)
         names = [r[1] for r in rows if r[1]]
         lens = sorted(len(n) for n in names)
@@ -130,12 +130,12 @@ def run(target):
                       len(set(names)), ', 길이 %d~%d자' % (lens[0], lens[-1]) if lens else ''),
                   '  파일명과 테스트 이름이 같은 파일: %d개' % sum(
                       os.path.splitext(os.path.basename(r[0]))[0] == r[1] for r in rows),
-                  '표(이 PC에서만 볼 것): %%TEMP%%\\%s' % OUT_NAME]
+                  '표(이 PC에서만 볼 것): ' + ('지정한 파일' if out_path else '실행한 폴더의 ' + OUT_NAME)]
         return lines
     except Exception as e:
         with open(os.path.join(tmp, LOG_NAME), 'w', encoding='utf-8') as f:
             f.write(traceback.format_exc())
-        return ['오류: 종류=%s. 할 일: 경로가 맞는지, 표 파일이 엑셀에 열려 있지 않은지 확인하고 다시 실행' % type(e).__name__,
+        return ['오류: 종류=%s. 할 일: 경로가 맞는지, 표를 쓸 폴더가 있는지, 표 파일이 엑셀에 열려 있지 않은지 확인하고 다시 실행' % type(e).__name__,
                 '자세한 내용(이 PC에서만 볼 것): %%TEMP%%\\%s' % LOG_NAME]
 
 
@@ -143,10 +143,10 @@ def main():
     warnings.simplefilter('ignore')
     if hasattr(sys.stdout, 'reconfigure'):
         sys.stdout.reconfigure(errors='replace')
-    if len(sys.argv) != 2:
-        print('사용: python ct_tests.py "<테스트 파일들이 든 폴더>"')
+    if len(sys.argv) not in (2, 3):
+        print('사용: python ct_tests.py "<테스트 파일들이 든 폴더>" ["<표를 쓸 csv 파일>"]')
         return
-    lines = run(sys.argv[1])
+    lines = run(*sys.argv[1:])
     os.system('cls' if os.name == 'nt' else 'clear')  # 고정된 명령만 넘긴다(입력값 없음)
     print('\n'.join(lines))
 
