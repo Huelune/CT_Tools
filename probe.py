@@ -182,6 +182,57 @@ def java(b, pad):
     full.extend('%s    문자열: %s' % (pad, s) for s in strs[:500])
 
 
+# ---- 알 수 없는 바이너리: 글자 덩어리와 그 앞의 길이 표시를 본다 ----
+
+RUNS = [('utf-8', re.compile(rb'(?:[\x20-\x7e]|[\xc2-\xdf][\x80-\xbf]|[\xe0-\xef][\x80-\xbf]{2}){4,}')),
+        ('utf-16-le', re.compile(rb'(?:[\x20-\x7e]\x00|[\x00-\xff][\xac-\xd7]){4,}')),
+        ('utf-16-be', re.compile(rb'(?:\x00[\x20-\x7e]|[\xac-\xd7][\x00-\xff]){4,}'))]
+
+
+def hx(b):
+    """바이트를 16진수로. 글자인 바이트는 종류(A, a, 9)만 보여 준다."""
+    return ' '.join(mask(chr(c)).rjust(2) if 0x20 < c < 0x7f else '%02x' % c for c in b)
+
+
+def prefix(b, i, n, chars, wide):
+    """글자 덩어리 바로 앞에 그 길이(바이트 수 또는 글자 수)가 적혀 있는가."""
+    for name, fmt in (('u32BE', '>I'), ('u32LE', '<I'), ('u16BE', '>H'), ('u16LE', '<H'), ('u8', 'B')):
+        w = struct.calcsize(fmt)
+        if i >= w and struct.unpack_from(fmt, b, i - w)[0] in (n, chars):
+            return name + ' 길이'
+    z = 2 if wide else 1
+    return 'NUL 끝' if b[i + n:i + n + z] == b'\x00' * z else '표시 없음'
+
+
+def binary(b, stem, pad):
+    emit('%s  앞 16바이트(글자는 종류만): %s' % (pad, hx(b[:16])),
+         '%s  앞 16바이트: %s' % (pad, b[:16].hex()))
+    runs, used = [], bytearray(len(b))
+    for enc, rx in RUNS:
+        for m in rx.finditer(b):
+            i, j = m.span()
+            if any(used[i:j]):
+                continue
+            used[i:j] = b'\x01' * (j - i)
+            s = m.group().decode(enc, 'ignore')
+            runs.append((i, j - i, enc, s, prefix(b, i, j - i, len(s), enc != 'utf-8')))
+    runs.sort()
+    count = lambda key: ', '.join('%s %d' % kv for kv in collections.Counter(key(r) for r in runs).most_common())
+    emit('%s  글자 덩어리(4자 이상) %d개, 전체의 %d%% [%s]' % (
+        pad, len(runs), 100 * sum(used) // max(len(b), 1), count(lambda r: r[2])))
+    emit('%s  덩어리 앞의 길이 표시: %s' % (pad, count(lambda r: r[4])))
+    hits = [n for n, r in enumerate(runs) if stem and len(stem) >= 3 and stem in r[3]]
+    emit('%s  번호 @위치  [앞 6바이트]  바이트수 인코딩 길이표시  모양' % pad)
+    for n in sorted(set(list(range(min(18, len(runs)))) + hits[:6])):
+        i, size, enc, s, pre = runs[n]
+        note = ''
+        if n in hits:
+            note = '  <== 파일명과 같음' if s == stem else '  <== 파일명 포함'
+        head = '%s  #%d @%d [%s] %d %s %s  ' % (pad, n, i, hx(b[max(i - 6, 0):i]), size, enc, pre)
+        emit(head + mask(s)[:40] + note, head + s + note)
+    full.extend('%s  #%d @%d %s' % (pad, n, r[0], r[3]) for n, r in enumerate(runs))
+
+
 # ---- 그 밖의 형식 ----
 
 def entropy(d):
@@ -290,7 +341,9 @@ def probe(data, stem, label, raw_label, depth=0):
                 emit('%s  엔트로피 %.1f/8 (7.5 이상이면 압축·암호화), 안에 묻힌 형식: %s' % (
                     pad, entropy(data), ', '.join(
                         '%s %d곳' % (n, data.count(m)) for m, n in MAGIC[:4] if m in data) or '없음'))
-            java(data, pad)
+                binary(data, stem, pad)
+            else:
+                java(data, pad)
     except Exception as e:  # 한 부분이 실패해도 나머지 결과는 보여 준다.
         emit('%s  속을 읽지 못함: 종류=%s' % (pad, type(e).__name__))
         full.append(traceback.format_exc())
@@ -354,7 +407,7 @@ def folder(root):
         files.extend(os.path.join(dp, fn) for fn in fns)
         if len(files) > 3000:
             break
-    stats, unread = collections.OrderedDict(), 0
+    stats, unread, heads = collections.OrderedDict(), 0, collections.OrderedDict()
     for p in files[:3000]:
         if os.path.basename(p).lower() == 'testinfo.export' and not special:
             special = p
@@ -367,12 +420,18 @@ def folder(root):
         rec[0] += 1
         rec[1] += any(stem_hits(d, os.path.splitext(os.path.basename(p))[0]))
         rec[2], rec[3] = min(rec[2], len(d)), max(rec[3], len(d))
+        heads.setdefault(ext_of(p), []).append(d[:16])
     emit('폴더: 파일 %d개 (읽지 못함·너무 큼 %d개)' % (len(files), unread), '폴더 %s' % root)
     emit('  확장자      형식            개수  자기 파일명이 내용에 있는 파일  크기(최소~최대 바이트)')
     for (e, k), (n, hit, lo, hi) in sorted(stats.items(), key=lambda x: -x[1][0])[:12]:
         emit('  %-11s %-15s %4d  %4d                            %d~%d' % (e, k, n, hit, lo, hi))
     if len(stats) > 12:
         emit('  ... 그 밖에 %d종류' % (len(stats) - 12))
+    # 여러 파일의 첫머리가 같으면 그 부분은 자료가 아니라 형식 표시이므로 그대로 보여 준다.
+    for e, hs in sorted(heads.items(), key=lambda x: -len(x[1]))[:3]:
+        if len(hs) >= 3:
+            common = os.path.commonprefix(hs)
+            emit('  %s 파일 %d개의 첫머리 공통 부분 %d바이트: %s' % (e, len(hs), len(common), ' '.join('%02x' % c for c in common)))
     if special:
         one_file(special, 'testinfo.export')
     else:

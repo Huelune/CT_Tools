@@ -65,7 +65,15 @@ class ProbeTest(unittest.TestCase):
     def test_json_text_binary(self):
         self.screen(self.write('secret_a.json', b'{"tests": [{"name": "secret_a"}]}'))
         self.screen(self.write('secret_b.txt', 'secret 줄\n둘째 secret\n'.encode('utf-8')))
-        self.screen(self.write('secret_c.bin', bytes(range(256)) * 4 + b'secret_c'))
+
+    def test_binary(self):
+        def s32(s):
+            return struct.pack('<I', len(s)) + s.encode()
+        data = b'\x01\x02\x00\x07' + s32('secret_c') + b'\xff\xfe\x00' + s32('dir/secret_c.c') + bytes(range(256))
+        text = self.screen(self.write('secret_c.bin', data))
+        self.assertIn('u32LE 길이 2', text)
+        self.assertIn('<== 파일명과 같음', text)
+        self.assertIn('a{3}/a{6}_a.a  <== 파일명 포함', text)
 
     def test_folder(self):
         self.write('secret_case.utest', JAVA)
