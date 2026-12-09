@@ -54,7 +54,8 @@ class CtOutputsTest(unittest.TestCase):
 
     def test_keep(self):
         with open('secret_keep.csv', 'w', encoding='cp949') as f:   # 엑셀이 저장한 표를 흉내 낸다
-            f.write('이름,output\nsecret.var_1,찍음\n secret.var_4 ,찍음\nsecret.var_3,안 찍음\nsecret.nothing,\n\n')
+            f.write('이름,output\nsecret.var_1,찍음\n secret.var_4 ,찍음\nsecret.var_3,\n'
+                    'secret.var_5,안 찍음\nsecret.nothing,\n\n')   # var_5 는 칸을 고쳐서 끄는 줄
         text = self.screen('keep', self.path, 'secret_keep.csv')
         for expected in ('켜져 있던 것 6개', '남김: 2개', '끔: 4개', '그대로 둠(이 도구는 켜지 않는다): 1개',
                          '파일에 없는 이름: 1개', '건드리지 않음: 1개', '바꾼 것은 4바이트'):

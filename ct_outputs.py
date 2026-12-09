@@ -5,7 +5,8 @@
       변수 목록과 지금 output 을 찍는지를 표로 쓴다(기본: 실행한 폴더의 ct_outputs.csv).
   python ct_outputs.py keep "<테스트 파일>" "<남길 목록>" ["<고친 파일>"]
       목록에 없는 변수의 output 을 끈 사본을 쓴다(기본: 실행한 폴더의 ct_out 폴더에 같은 이름). 원본은 그대로 둔다.
-      목록은 한 줄에 이름 하나인 글 파일이나, list 의 표에서 남길 줄만 둔 csv(첫 칸이 이름).
+      목록은 한 줄에 이름 하나인 글 파일이나 list 의 표를 고친 csv(첫 칸이 이름).
+      표에서는 끌 줄을 지우거나, 그 줄의 output 칸을 '안 찍음'으로 바꾼다.
   python ct_outputs.py look "<테스트 파일>" <위치> [<위치> ...]
       표시 바이트 주변을 보여 준다(구조를 알아낼 때 쓴다).
 
@@ -101,7 +102,9 @@ def read_names(path):
         text = raw.decode('utf-8-sig')
     except UnicodeDecodeError:
         text = raw.decode('cp949')  # 엑셀이 저장한 csv
-    names = set(row[0].strip() for row in csv.reader(text.splitlines()) if row and row[0].strip())
+    # list 의 표를 그대로 고쳐 쓸 수 있게, 둘째 칸이 '안 찍음'인 줄은 남길 목록에서 뺀다.
+    names = set(row[0].strip() for row in csv.reader(text.splitlines())
+                if row and row[0].strip() and not (len(row) > 1 and row[1].strip() == '안 찍음'))
     return names - {'이름'}
 
 
