@@ -12,11 +12,12 @@ from test_ct_tests import s  # noqa: E402
 SIG = ct_outputs.SIG
 
 
-def item(name, flag, flags=2):
-    body = s(name) + b'\x00\x10\x00' + SIG + b'\x00\x07\x07'
-    if flags == 2:
-        body += b'\x11' * 5 + SIG + bytes([flag]) + b'\x07'
-    return body
+def item(name, flag, named=True):
+    """변수 하나: 첫째 표시, 둘째 표시(output), 10바이트 뒤 이름, 한참 뒤 같은 이름 한 번 더."""
+    body = SIG + b'\x00' + b'\x11' * 24 + SIG + bytes([flag]) + b'\x00' * 10
+    if named:
+        body += s(name) + b'\x22' * 30 + s(name)
+    return body + b'\x33' * 40
 
 
 class CtOutputsTest(unittest.TestCase):
@@ -25,9 +26,10 @@ class CtOutputsTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(self.tmp.name)
-        # 0, 3, 6번은 꺼져 있고 나머지는 켜져 있다. 마지막 하나는 표시가 하나뿐이라 구조가 다르다.
-        self.data = b'\x00\x01\x05a.b.c@' + b''.join(
-            item('secret.var_%d' % n, 2 if n % 3 else 0) for n in range(9)) + item('secret.odd', 2, flags=1)
+        # 0, 3, 6번은 꺼져 있고 나머지는 켜져 있다. 그 뒤에 값이 낯선 변수 하나와 이름 없는 표시 한 쌍이 있다.
+        self.data = b'\x00\x01\x05a.b.c@' + s('secret.before') + b'\x44' * 20 + b''.join(
+            item('secret.var_%d' % n, 2 if n % 3 else 0) for n in range(9)
+        ) + item('secret.odd', 7) + item('', 2, named=False)
         self.path = os.path.join(self.tmp.name, 'secret_file')
         with open(self.path, 'wb') as f:
             f.write(self.data)
@@ -47,9 +49,14 @@ class CtOutputsTest(unittest.TestCase):
     def test_list(self):
         text = self.screen('list', self.path)
         self.assertIn('변수 10개: output 찍음 6, 안 찍음 3, 알 수 없음 1', text)
+        self.assertIn('표시에서 이름까지 거리: 10바이트 10곳', text)
+        self.assertIn('이름이 뒤따르지 않는 표시 12곳의 값: 00 11곳, 02 1곳', text)
         rows = self.rows()
+        self.assertEqual(len(rows), 10)
+        self.assertNotIn('secret.before', rows)                       # 표시 앞의 이름은 그 표시의 것이 아니다
         self.assertEqual(rows['secret.var_0'], '안 찍음')
         self.assertEqual(rows['secret.var_1'], '찍음')
+        self.assertEqual(rows['secret.var_8'], '찍음')
         self.assertTrue(rows['secret.odd'].startswith('알 수 없음'))
 
     def test_keep(self):
@@ -58,7 +65,7 @@ class CtOutputsTest(unittest.TestCase):
                     'secret.var_5,안 찍음\nsecret.nothing,\n\n')   # var_5 는 칸을 고쳐서 끄는 줄
         text = self.screen('keep', self.path, 'secret_keep.csv')
         for expected in ('켜져 있던 것 6개', '남김: 2개', '끔: 4개', '그대로 둠(이 도구는 켜지 않는다): 1개',
-                         '파일에 없는 이름: 1개', '건드리지 않음: 1개', '바꾼 것은 4바이트'):
+                         '파일에 없는 이름: 1개', '건드리지 않음: 1개', '그대로 남은 것: 1곳', '바꾼 것은 4바이트'):
             self.assertIn(expected, text)
         with open(self.path, 'rb') as f:
             self.assertEqual(f.read(), self.data)                      # 원본은 그대로
@@ -87,8 +94,8 @@ class CtOutputsTest(unittest.TestCase):
         first = self.data.find(SIG) + len(SIG)
         text = self.screen('look', self.path, str(first))
         self.assertIn('@%d 값 00. ' % first, text)
-        self.assertIn('8바이트 19곳', text)
-        self.assertIn('앞 1번째 문자열(11바이트 앞에서 끝남): fc(12)"a{6}.a{3}_9"', text)
+        self.assertIn('8바이트 22곳', text)
+        self.assertIn('앞 2번째 문자열(28바이트 앞에서 끝남): fc(13)"a{6}.a{6}"', text)
 
     def test_bad_input(self):
         self.assertIn('바이트 하나로 읽히지 않는다', self.screen('look', self.path, '12'))

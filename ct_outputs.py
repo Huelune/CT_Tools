@@ -11,8 +11,9 @@
       표시 바이트 주변을 보여 준다(구조를 알아낼 때 쓴다).
 
 파일 구조(견본 파일 하나를 보고 추정):
-  변수마다 이름 문자열 뒤에 같은 8바이트 모양이 두 번 나오고, 각 모양 바로 뒤 1바이트가 표시다.
-  둘째 표시가 output 이다(02 = 찍음, 00 = 안 찍음). 끌 때는 이 1바이트만 바꾸므로 파일 길이는 변하지 않는다.
+  변수마다 같은 8바이트 모양이 두 번 나오고, 각 모양 바로 뒤 1바이트가 표시다.
+  둘째 표시가 output 이고(02 = 찍음, 00 = 안 찍음), 그 바로 뒤(견본에서 10바이트 뒤)에 그 변수의 이름이 온다.
+  표시 앞에 있는 이름은 앞 변수의 것이다. 끌 때는 이 1바이트만 바꾸므로 파일 길이는 변하지 않는다.
 
 화면에는 개수만 찍는다. 이름이 든 결과는 실행한 폴더의 파일에만 쓴다(밖으로 보내지 않는다).
 """
@@ -35,6 +36,7 @@ SCREEN_LINES, SCREEN_COLS = 40, 118
 # shortcut: 견본 파일 하나에서 본 모양이다. 다른 프로젝트의 파일에서 변수가 0개로 나오면 look 으로 다시 확인한다.
 SIG = b'\xff\xeb\x03\x06\xfa\xff\xec\x03'
 ON, OFF = 2, 0
+NAME_GAP = 16  # 표시와 이름 사이가 이보다 멀면 그 표시의 이름으로 보지 않는다(견본에서는 10)
 
 
 def find_all(d, sig):
@@ -49,49 +51,38 @@ def tally(values, fmt, limit=6):
     return ', '.join((fmt + ' %d곳') % kv for kv in collections.Counter(values).most_common(limit)) or '없음'
 
 
-def records(d):
-    """변수 기록들: (이름, 이름이 끝나는 위치, [표시 바이트 위치들])"""
+def scan(d):
+    """(변수 기록들, 이름이 뒤따르지 않는 표시의 위치들). 기록은 (이름, output 표시의 위치, 표시에서 이름까지 거리)."""
     spans = string_spans(d)
-    ends = [e for _, _, e in spans]
-    recs, last = [], None
+    starts = [s for _, s, _ in spans]
+    recs, loose = [], []
     for f in find_all(d, SIG):
-        k = bisect.bisect_right(ends, f - len(SIG))
-        if f >= len(d) or not k:
+        if f >= len(d):
             continue
-        if k != last:
-            recs.append((spans[k - 1][0], ends[k - 1], []))
-            last = k
-        recs[-1][2].append(f)
-    return recs
-
-
-def output_flag(rec):
-    """output 표시의 위치. 구조가 견본과 다르면 None."""
-    return rec[2][1] if len(rec[2]) == 2 else None
+        k = bisect.bisect_right(starts, f)
+        if k < len(spans) and starts[k] - f - 1 <= NAME_GAP:
+            recs.append((spans[k][0], f, starts[k] - f - 1))
+        else:
+            loose.append(f)
+    return recs, loose
 
 
 def state(d, rec):
-    f = output_flag(rec)
-    if f is None:
-        return '알 수 없음(표시 %d개)' % len(rec[2])
-    return {ON: '찍음', OFF: '안 찍음'}.get(d[f], '알 수 없음(값 %02x)' % d[f])
+    return {ON: '찍음', OFF: '안 찍음'}.get(d[rec[1]], '알 수 없음(값 %02x)' % d[rec[1]])
 
 
 def do_list(d, csv_path):
-    recs = records(d)
+    recs, loose = scan(d)
     with open(csv_path or CSV_NAME, 'w', newline='', encoding='utf-8-sig') as f:
-        csv.writer(f).writerows([('이름', 'output', '표시 수', '표시 값들', '이름 끝에서 표시까지 거리')] + [
-            (r[0], state(d, r), len(r[2]), ' '.join('%02x' % d[p] for p in r[2]),
-             ' '.join(str(p - r[1]) for p in r[2])) for r in recs])
+        csv.writer(f).writerows([('이름', 'output', '표시 값', '표시에서 이름까지 거리')] + [
+            (r[0], state(d, r), '%02x' % d[r[1]], r[2]) for r in recs])
     states = collections.Counter(state(d, r).split('(')[0] for r in recs)
     names = collections.Counter(r[0] for r in recs)
     return ['변수 %d개: output 찍음 %d, 안 찍음 %d, 알 수 없음 %d' % (
                 len(recs), states['찍음'], states['안 찍음'], states['알 수 없음']),
             '  이름이 겹치는 변수: %d개' % sum(n for n in names.values() if n > 1),
-            '  변수 하나의 표시 수: ' + tally((len(r[2]) for r in recs), '%d개'),
-            '  첫째 표시의 값: ' + tally((d[r[2][0]] for r in recs), '%02x'),
-            '  둘째 표시의 값: ' + tally((d[r[2][1]] for r in recs if len(r[2]) > 1), '%02x'),
-            '  이름 끝에서 둘째 표시까지 거리: ' + tally((r[2][1] - r[1] for r in recs if len(r[2]) > 1), '%d바이트'),
+            '  표시에서 이름까지 거리: ' + tally((r[2] for r in recs), '%d바이트'),
+            '  이름이 뒤따르지 않는 표시 %d곳의 값: %s' % (len(loose), tally((d[f] for f in loose), '%02x')),
             '표(이 PC에서만 볼 것): ' + ('지정한 파일' if csv_path else '실행한 폴더의 ' + CSV_NAME)]
 
 
@@ -117,11 +108,11 @@ def do_keep(path, list_path, out_path):
     out_path = out_path or os.path.join(OUT_DIR, os.path.basename(path))
     if os.path.normcase(os.path.abspath(out_path)) == os.path.normcase(os.path.abspath(path)):
         return ['고친 파일의 위치가 원본과 같다. 아무것도 하지 않았다. 할 일: 다른 위치를 지정한다.']
-    recs = records(d)
+    recs, loose = scan(d)
     size, kept, off, already, odd = len(d), 0, 0, 0, 0
     for r in recs:
-        f = output_flag(r)
-        if f is None or d[f] not in (ON, OFF):
+        f = r[1]
+        if d[f] not in (ON, OFF):
             odd += 1
         elif d[f] == OFF:
             already += r[0] in keep
@@ -143,7 +134,8 @@ def do_keep(path, list_path, out_path):
             '  끔: %d개' % off,
             '  목록에 있지만 원래 꺼져 있어 그대로 둠(이 도구는 켜지 않는다): %d개' % already,
             '  목록에 있지만 파일에 없는 이름: %d개 (실행한 폴더의 %s)' % (len(missing), MISSING_NAME),
-            '  구조가 견본과 달라 건드리지 않음: %d개' % odd,
+            '  값이 견본과 달라 건드리지 않음: %d개' % odd,
+            '  이름이 뒤따르지 않는 표시 중 켜져 있어 그대로 남은 것: %d곳' % sum(d[f] == ON for f in loose),
             '고친 파일: %s. 원본은 그대로이고, 바꾼 것은 %d바이트, 길이는 같다.' % (
                 '지정한 파일' if os.path.dirname(out_path) != OUT_DIR else '실행한 폴더의 %s 폴더' % OUT_DIR, off)]
 
