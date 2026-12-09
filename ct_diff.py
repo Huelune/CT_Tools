@@ -1,14 +1,13 @@
 """CT 테스트 파일 두 개(고치기 전, 고친 뒤)가 어디서 어떻게 다른지 보여 준다.
 
 CT에서 설정 하나를 바꾸면 파일의 어느 부분이 바뀌는지 알아내는 데 쓴다.
-화면에서는 문자열을 글자 종류만 남기고 가린다. 가리지 않은 내용은 임시 폴더의 ct_diff_full.txt 에 쓴다.
+화면에서는 문자열을 글자 종류만 남기고 가린다. 가리지 않은 내용은 실행한 폴더의 ct_diff_full.txt 에 쓴다.
 
 사용: python ct_diff.py "<전 파일>" "<후 파일>"
 """
 import difflib
 import os
 import sys
-import tempfile
 import traceback
 import warnings
 
@@ -113,12 +112,12 @@ def run(path_a, path_b):
     except Exception as e:
         out.append('오류: 종류=%s. 할 일: 두 경로가 맞는지 확인하고 다시 실행' % type(e).__name__)
         full.append(traceback.format_exc())
-    with open(os.path.join(tempfile.gettempdir(), FULL_NAME), 'w', encoding='utf-8') as f:
+    with open(FULL_NAME, 'w', encoding='utf-8') as f:
         f.write('\n'.join(full))
     lines = [ln[:SCREEN_COLS] for ln in out]
     if len(lines) > SCREEN_LINES - 2:
         lines = lines[:SCREEN_LINES - 2] + ['... %d줄 생략' % (len(lines) - (SCREEN_LINES - 2))]
-    return lines + ['가리지 않은 전체 내용(이 PC에서만 볼 것): %%TEMP%%\\%s' % FULL_NAME]
+    return lines + ['가리지 않은 전체 내용(이 PC에서만 볼 것): 실행한 폴더의 %s' % FULL_NAME]
 
 
 def main():

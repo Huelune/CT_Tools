@@ -16,6 +16,8 @@ class CtDiffTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.tmp.name)
 
     def write(self, name, data):
         p = os.path.join(self.tmp.name, name)

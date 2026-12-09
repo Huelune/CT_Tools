@@ -34,6 +34,8 @@ class ProbeTest(unittest.TestCase):
         self.dir = os.path.join(self.tmp.name, 'secret_dir')
         os.mkdir(self.dir)
         self.addCleanup(self.tmp.cleanup)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.tmp.name)
 
     def write(self, name, data):
         p = os.path.join(self.dir, name)

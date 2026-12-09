@@ -1,7 +1,7 @@
 """CT 테스트 파일의 구조를 파악한다.
 
 화면에는 구조(형식, 개수, 도구의 클래스·태그 이름)만 찍고 값과 파일 이름은 가린다.
-가리지 않은 전체 내용은 임시 폴더의 ct_probe_full.txt 에 쓴다(그 파일은 밖으로 보내지 않는다).
+가리지 않은 전체 내용은 실행한 폴더의 ct_probe_full.txt 에 쓴다(그 파일은 밖으로 보내지 않는다).
 
 사용: python probe.py "<파일 또는 폴더>"
 """
@@ -14,7 +14,6 @@ import os
 import re
 import struct
 import sys
-import tempfile
 import traceback
 import warnings
 import xml.etree.ElementTree as ET
@@ -439,7 +438,7 @@ def folder(root):
 
 
 def run(target):
-    """화면에 찍을 줄들을 돌려준다. 가리지 않은 전체 내용은 임시 폴더 파일에 쓴다."""
+    """화면에 찍을 줄들을 돌려준다. 가리지 않은 전체 내용은 실행한 폴더의 파일에 쓴다."""
     del out[:], full[:]
     try:
         if os.path.isdir(target):
@@ -449,13 +448,13 @@ def run(target):
     except Exception as e:
         emit('오류: 종류=%s. 할 일: 경로가 맞는지, 읽을 수 있는 파일인지 확인하고 다시 실행' % type(e).__name__)
         full.append(traceback.format_exc())
-    with open(os.path.join(tempfile.gettempdir(), FULL_NAME), 'w', encoding='utf-8') as f:
+    with open(FULL_NAME, 'w', encoding='utf-8') as f:
         f.write('\n'.join(full))
     lines = [ln[:SCREEN_COLS] for ln in out]
     if len(lines) > SCREEN_LINES - 2:
         cut = len(lines) - (SCREEN_LINES - 2)
         lines = lines[:SCREEN_LINES - 2] + ['... %d줄 생략' % cut]
-    return lines + ['가리지 않은 전체 내용(이 PC에서만 볼 것): %%TEMP%%\\%s' % FULL_NAME]
+    return lines + ['가리지 않은 전체 내용(이 PC에서만 볼 것): 실행한 폴더의 %s' % FULL_NAME]
 
 
 def main():

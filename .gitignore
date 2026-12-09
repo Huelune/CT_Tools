@@ -1,2 +1,4 @@
 __pycache__/
 *.csv
+ct_*.txt
+ct_out/

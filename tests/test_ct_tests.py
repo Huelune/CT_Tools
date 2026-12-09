@@ -27,6 +27,8 @@ class CtTestsTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.tmp.name)
         self.dir = os.path.join(self.tmp.name, 'secret_dir')
         os.mkdir(self.dir)
 

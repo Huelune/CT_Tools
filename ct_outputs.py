@@ -1,26 +1,39 @@
-"""CT 테스트 파일에서 변수의 output 표시를 다룬다.
+"""CT 테스트 파일에서 변수의 output 표시를 보고, 필요한 변수만 남기고 끈다.
 
-output 표시는 변수마다 1바이트다(견본에서 02 = 찍음, 00 = 안 찍음).
+사용:
+  python ct_outputs.py list "<테스트 파일>" ["<표를 쓸 csv>"]
+      변수 목록과 지금 output 을 찍는지를 표로 쓴다(기본: 실행한 폴더의 ct_outputs.csv).
+  python ct_outputs.py keep "<테스트 파일>" "<남길 목록>" ["<고친 파일>"]
+      목록에 없는 변수의 output 을 끈 사본을 쓴다(기본: 실행한 폴더의 ct_out 폴더에 같은 이름). 원본은 그대로 둔다.
+      목록은 한 줄에 이름 하나인 글 파일이나, list 의 표에서 남길 줄만 둔 csv(첫 칸이 이름).
+  python ct_outputs.py look "<테스트 파일>" <위치> [<위치> ...]
+      표시 바이트 주변을 보여 준다(구조를 알아낼 때 쓴다).
 
-사용: python ct_outputs.py look "<테스트 파일>" <위치> [<위치> ...]
-  look: 표시 바이트의 위치(ct_diff.py 가 알려 준 숫자) 주변을 보여 준다. 어느 문자열이 변수 이름인지,
-        같은 모양이 파일에 몇 곳 있는지 알아내는 데 쓴다.
+파일 구조(견본 파일 하나를 보고 추정):
+  변수마다 이름 문자열 뒤에 같은 8바이트 모양이 두 번 나오고, 각 모양 바로 뒤 1바이트가 표시다.
+  둘째 표시가 output 이다(02 = 찍음, 00 = 안 찍음). 끌 때는 이 1바이트만 바꾸므로 파일 길이는 변하지 않는다.
 
-화면에서는 문자열을 글자 종류만 남기고 가린다. 가리지 않은 내용은 임시 폴더의 ct_outputs_full.txt 에 쓴다.
+화면에는 개수만 찍는다. 이름이 든 결과는 실행한 폴더의 파일에만 쓴다(밖으로 보내지 않는다).
 """
 import bisect
 import collections
+import csv
 import os
 import sys
-import tempfile
 import traceback
 import warnings
 
 from ct_diff import show, tokens
+from ct_tests import string_spans
 
+CSV_NAME = 'ct_outputs.csv'
+OUT_DIR = 'ct_out'
+MISSING_NAME = 'ct_outputs_notfound.txt'
 FULL_NAME = 'ct_outputs_full.txt'
 SCREEN_LINES, SCREEN_COLS = 40, 118
-SIG = 8  # 표시 바이트 앞에서 같은 모양인지 볼 바이트 수
+# shortcut: 견본 파일 하나에서 본 모양이다. 다른 프로젝트의 파일에서 변수가 0개로 나오면 look 으로 다시 확인한다.
+SIG = b'\xff\xeb\x03\x06\xfa\xff\xec\x03'
+ON, OFF = 2, 0
 
 
 def find_all(d, sig):
@@ -35,7 +48,104 @@ def tally(values, fmt, limit=6):
     return ', '.join((fmt + ' %d곳') % kv for kv in collections.Counter(values).most_common(limit)) or '없음'
 
 
-def look(d, offsets):
+def records(d):
+    """변수 기록들: (이름, 이름이 끝나는 위치, [표시 바이트 위치들])"""
+    spans = string_spans(d)
+    ends = [e for _, _, e in spans]
+    recs, last = [], None
+    for f in find_all(d, SIG):
+        k = bisect.bisect_right(ends, f - len(SIG))
+        if f >= len(d) or not k:
+            continue
+        if k != last:
+            recs.append((spans[k - 1][0], ends[k - 1], []))
+            last = k
+        recs[-1][2].append(f)
+    return recs
+
+
+def output_flag(rec):
+    """output 표시의 위치. 구조가 견본과 다르면 None."""
+    return rec[2][1] if len(rec[2]) == 2 else None
+
+
+def state(d, rec):
+    f = output_flag(rec)
+    if f is None:
+        return '알 수 없음(표시 %d개)' % len(rec[2])
+    return {ON: '찍음', OFF: '안 찍음'}.get(d[f], '알 수 없음(값 %02x)' % d[f])
+
+
+def do_list(d, csv_path):
+    recs = records(d)
+    with open(csv_path or CSV_NAME, 'w', newline='', encoding='utf-8-sig') as f:
+        csv.writer(f).writerows([('이름', 'output', '표시 수', '표시 값들', '이름 끝에서 표시까지 거리')] + [
+            (r[0], state(d, r), len(r[2]), ' '.join('%02x' % d[p] for p in r[2]),
+             ' '.join(str(p - r[1]) for p in r[2])) for r in recs])
+    states = collections.Counter(state(d, r).split('(')[0] for r in recs)
+    names = collections.Counter(r[0] for r in recs)
+    return ['변수 %d개: output 찍음 %d, 안 찍음 %d, 알 수 없음 %d' % (
+                len(recs), states['찍음'], states['안 찍음'], states['알 수 없음']),
+            '  이름이 겹치는 변수: %d개' % sum(n for n in names.values() if n > 1),
+            '  변수 하나의 표시 수: ' + tally((len(r[2]) for r in recs), '%d개'),
+            '  첫째 표시의 값: ' + tally((d[r[2][0]] for r in recs), '%02x'),
+            '  둘째 표시의 값: ' + tally((d[r[2][1]] for r in recs if len(r[2]) > 1), '%02x'),
+            '  이름 끝에서 둘째 표시까지 거리: ' + tally((r[2][1] - r[1] for r in recs if len(r[2]) > 1), '%d바이트'),
+            '표(이 PC에서만 볼 것): ' + ('지정한 파일' if csv_path else '실행한 폴더의 ' + CSV_NAME)]
+
+
+def read_names(path):
+    with open(path, 'rb') as f:
+        raw = f.read()
+    try:
+        text = raw.decode('utf-8-sig')
+    except UnicodeDecodeError:
+        text = raw.decode('cp949')  # 엑셀이 저장한 csv
+    names = set(row[0].strip() for row in csv.reader(text.splitlines()) if row and row[0].strip())
+    return names - {'이름'}
+
+
+def do_keep(path, list_path, out_path):
+    with open(path, 'rb') as f:
+        d = bytearray(f.read())
+    keep = read_names(list_path)
+    if not keep:
+        return ['남길 목록이 비어 있다. 아무것도 하지 않았다. 할 일: 목록 파일에 이름을 한 줄에 하나씩 적는다.']
+    out_path = out_path or os.path.join(OUT_DIR, os.path.basename(path))
+    if os.path.normcase(os.path.abspath(out_path)) == os.path.normcase(os.path.abspath(path)):
+        return ['고친 파일의 위치가 원본과 같다. 아무것도 하지 않았다. 할 일: 다른 위치를 지정한다.']
+    recs = records(d)
+    size, kept, off, already, odd = len(d), 0, 0, 0, 0
+    for r in recs:
+        f = output_flag(r)
+        if f is None or d[f] not in (ON, OFF):
+            odd += 1
+        elif d[f] == OFF:
+            already += r[0] in keep
+        elif r[0] in keep:
+            kept += 1
+        else:
+            d[f] = OFF
+            off += 1
+    assert len(d) == size
+    missing = sorted(keep - set(r[0] for r in recs))
+    with open(MISSING_NAME, 'w', encoding='utf-8') as f:
+        f.write('\n'.join(missing))
+    if os.path.dirname(out_path):
+        os.makedirs(os.path.dirname(out_path), exist_ok=True)
+    with open(out_path, 'wb') as f:
+        f.write(d)
+    return ['변수 %d개 중 output 이 켜져 있던 것 %d개' % (len(recs), kept + off),
+            '  남김: %d개' % kept,
+            '  끔: %d개' % off,
+            '  목록에 있지만 원래 꺼져 있어 그대로 둠(이 도구는 켜지 않는다): %d개' % already,
+            '  목록에 있지만 파일에 없는 이름: %d개 (실행한 폴더의 %s)' % (len(missing), MISSING_NAME),
+            '  구조가 견본과 달라 건드리지 않음: %d개' % odd,
+            '고친 파일: %s. 원본은 그대로이고, 바꾼 것은 %d바이트, 길이는 같다.' % (
+                '지정한 파일' if os.path.dirname(out_path) != OUT_DIR else '실행한 폴더의 %s 폴더' % OUT_DIR, off)]
+
+
+def do_look(d, offsets):
     """(화면 줄들, 전체 줄들)"""
     out, full = [], []
     toks = tokens(d)
@@ -43,12 +153,13 @@ def look(d, offsets):
     strs = [n for n, t in enumerate(toks) if len(t[0]) > 1]         # 문자열 토큰의 번호
     ends = [toks[n][3] + len(toks[n][0]) for n in strs]              # 그 문자열이 끝나는 위치
     starts = [toks[n][3] for n in strs]
+    n_sig = len(SIG)
     for off in offsets:
-        if off not in index or off < SIG:
+        if off not in index or off < n_sig:
             out.append('@%d: 이 위치는 바이트 하나로 읽히지 않는다(문자열 안이거나 파일 밖). 위치를 확인한다.' % off)
             continue
         k = bisect.bisect_right(ends, off)                           # off 앞에서 끝나는 문자열의 수
-        out.append('@%d 값 %02x. 앞 %d바이트와 같은 모양이 파일에 나오는 곳: %s' % (off, d[off], SIG, ', '.join(
+        out.append('@%d 값 %02x. 앞 %d바이트와 같은 모양이 파일에 나오는 곳: %s' % (off, d[off], n_sig, ', '.join(
             '%d바이트 %d곳' % (n, len(find_all(d, d[off - n:off]))) for n in (8, 6, 4, 3))))
         full.append(out[-1])
         for col, dest, width in ((1, out, SCREEN_COLS), (2, full, 100000)):
@@ -62,40 +173,53 @@ def look(d, offsets):
                         fwd + 1, starts[k + fwd] - off - 1, show([toks[strs[k + fwd]]], col, width - 40)))
             first = strs[k - 1] if k else 0
             dest.append('  앞 문자열부터 값 뒤 4바이트까지: ' + show(toks[first:index[off] + 5], col, width - 34))
-    good = [off for off in offsets if off in index and off >= SIG]
+    good = [off for off in offsets if off in index and off >= n_sig]
     if good:
-        flags = find_all(d, d[good[0] - SIG:good[0]])
+        flags = [f for f in find_all(d, d[good[0] - n_sig:good[0]]) if f < len(d)]
         prev = [bisect.bisect_right(ends, f) for f in flags]
-        lines = ['첫 위치와 앞 %d바이트가 같은 곳 %d개를 모두 보면:' % (SIG, len(flags)),
-                 '  그 자리의 값: ' + tally((d[f] for f in flags if f < len(d)), '%02x'),
+        lines = ['첫 위치와 앞 %d바이트가 같은 곳 %d개를 모두 보면:' % (n_sig, len(flags)),
+                 '  그 자리의 값: ' + tally((d[f] for f in flags), '%02x'),
                  '  앞 문자열 끝에서 그 자리까지의 거리: ' + tally((f - ends[k - 1] for f, k in zip(flags, prev) if k), '%d바이트'),
                  '  이웃한 두 곳 사이에 든 문자열 수: ' + tally((b - a for a, b in zip(prev, prev[1:])), '%d개'),
                  '  앞 문자열이 서로 다른 것: %d가지' % len(set(toks[strs[k - 1]][0] for k in prev if k))]
         out += lines
         full += lines
-        full += ['  @%d 값 %02x 앞 문자열: %s' % (f, d[f], toks[strs[k - 1]][2] if k else '')
-                 for f, k in zip(flags, prev) if f < len(d)]
-    return out, full
+    with open(FULL_NAME, 'w', encoding='utf-8') as f:
+        f.write('\n'.join(full))
+    return out + ['가리지 않은 내용(이 PC에서만 볼 것): 실행한 폴더의 %s' % FULL_NAME]
+
+
+USAGE = ['사용: python ct_outputs.py list "<테스트 파일>" ["<표를 쓸 csv>"]',
+         '      python ct_outputs.py keep "<테스트 파일>" "<남길 목록>" ["<고친 파일>"]',
+         '      python ct_outputs.py look "<테스트 파일>" <위치> [<위치> ...]']
 
 
 def run(args):
     """화면에 찍을 줄들을 돌려준다."""
-    out, full = [], []
     try:
-        if len(args) < 3 or args[0] != 'look':
-            return ['사용: python ct_outputs.py look "<테스트 파일>" <위치> [<위치> ...]']
-        with open(args[1], 'rb') as f:
-            d = f.read()
-        out, full = look(d, [int(x) for x in args[2:]])
+        mode, rest = (args[0] if args else ''), args[1:]
+        if mode == 'keep' and len(rest) in (2, 3):
+            out = do_keep(rest[0], rest[1], rest[2] if len(rest) == 3 else None)
+        elif mode in ('list', 'look') and rest:
+            with open(rest[0], 'rb') as f:
+                d = f.read()
+            if mode == 'list' and len(rest) <= 2:
+                out = do_list(d, rest[1] if len(rest) == 2 else None)
+            elif mode == 'look' and len(rest) >= 2:
+                out = do_look(d, [int(x) for x in rest[1:]])
+            else:
+                out = USAGE
+        else:
+            out = USAGE
     except Exception as e:
-        out.append('오류: 종류=%s. 할 일: 경로가 맞는지, 위치가 숫자인지 확인하고 다시 실행' % type(e).__name__)
-        full.append(traceback.format_exc())
-    with open(os.path.join(tempfile.gettempdir(), FULL_NAME), 'w', encoding='utf-8') as f:
-        f.write('\n'.join(full))
+        with open(FULL_NAME, 'w', encoding='utf-8') as f:
+            f.write(traceback.format_exc())
+        out = ['오류: 종류=%s. 할 일: 경로가 맞는지, 쓸 파일이 엑셀에 열려 있지 않은지 확인하고 다시 실행' % type(e).__name__,
+               '자세한 내용(이 PC에서만 볼 것): 실행한 폴더의 %s' % FULL_NAME]
     lines = [ln[:SCREEN_COLS] for ln in out]
-    if len(lines) > SCREEN_LINES - 2:
-        lines = lines[:SCREEN_LINES - 2] + ['... %d줄 생략' % (len(lines) - (SCREEN_LINES - 2))]
-    return lines + ['가리지 않은 전체 내용(이 PC에서만 볼 것): %%TEMP%%\\%s' % FULL_NAME]
+    if len(lines) > SCREEN_LINES:
+        lines = lines[:SCREEN_LINES - 2] + ['... %d줄 생략' % (len(lines) - (SCREEN_LINES - 2)), lines[-1]]
+    return lines
 
 
 def main():

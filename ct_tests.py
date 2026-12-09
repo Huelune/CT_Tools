@@ -12,7 +12,6 @@ import collections
 import csv
 import os
 import sys
-import tempfile
 import traceback
 import warnings
 
@@ -59,14 +58,19 @@ def string_at(d, i):
     return (s, i) if s and s.isprintable() else None
 
 
-def strings(d):
+def string_spans(d):
+    """파일 안의 문자열들: (문자열, 시작 위치, 끝 위치)"""
     res, i = [], d.find(b'\xfc')
     while i >= 0:
         r = string_at(d, i + 1)
         if r:
-            res.append(r[0])
+            res.append((r[0], i, r[1]))
         i = d.find(b'\xfc', r[1] if r else i + 1)
     return res
+
+
+def strings(d):
+    return [s for s, _, _ in string_spans(d)]
 
 
 def test_name(d, stem):
@@ -88,7 +92,6 @@ def tally(counter, unit):
 
 def run(target, out_path=None):
     """화면에 찍을 줄들을 돌려준다. 표는 out_path(없으면 실행한 폴더의 ct_tests.csv)에 쓴다."""
-    tmp = tempfile.gettempdir()
     try:
         if os.path.isdir(target):
             files = sorted(os.path.join(dp, fn) for dp, _, fns in os.walk(target) for fn in fns)
@@ -133,10 +136,10 @@ def run(target, out_path=None):
                   '표(이 PC에서만 볼 것): ' + ('지정한 파일' if out_path else '실행한 폴더의 ' + OUT_NAME)]
         return lines
     except Exception as e:
-        with open(os.path.join(tmp, LOG_NAME), 'w', encoding='utf-8') as f:
+        with open(LOG_NAME, 'w', encoding='utf-8') as f:
             f.write(traceback.format_exc())
         return ['오류: 종류=%s. 할 일: 경로가 맞는지, 표를 쓸 폴더가 있는지, 표 파일이 엑셀에 열려 있지 않은지 확인하고 다시 실행' % type(e).__name__,
-                '자세한 내용(이 PC에서만 볼 것): %%TEMP%%\\%s' % LOG_NAME]
+                '자세한 내용(이 PC에서만 볼 것): 실행한 폴더의 %s' % LOG_NAME]
 
 
 def main():
