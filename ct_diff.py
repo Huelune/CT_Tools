@@ -48,6 +48,43 @@ def show(toks, col, width):
     return text[:head] + ' ... ' + text[-(width - head - 5):]
 
 
+def diff_ops(a, b):
+    """달라진 토큰 구간 (i1, i2, j1, j2)들.
+
+    1바이트 토큰은 같은 값이 너무 많아 통째로 맞추면 매우 느리다. 그래서 문자열에서 끊은 큰 덩어리로
+    먼저 맞추고, 달라진 덩어리 안에서만 토큰 단위로 다시 맞춘다.
+    """
+    def chunks(toks):
+        starts = [0] + [i for i, t in enumerate(toks) if i and len(t[0]) > 1]
+        return list(zip(starts, starts[1:] + [len(toks)]))
+
+    def keys(toks, cs):
+        return [b''.join(t[0] for t in toks[s:e]) for s, e in cs]
+
+    ca, cb = chunks(a), chunks(b)
+    ops = []
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(
+            None, keys(a, ca), keys(b, cb), autojunk=False).get_opcodes():
+        if tag == 'equal':
+            continue
+        x1 = ca[i1][0] if i1 < len(ca) else len(a)
+        x2 = ca[i2 - 1][1] if i2 > i1 else x1
+        y1 = cb[j1][0] if j1 < len(cb) else len(b)
+        y2 = cb[j2 - 1][1] if j2 > j1 else y1
+        while x1 < x2 and y1 < y2 and a[x1][0] == b[y1][0]:
+            x1, y1 = x1 + 1, y1 + 1
+        while x1 < x2 and y1 < y2 and a[x2 - 1][0] == b[y2 - 1][0]:
+            x2, y2 = x2 - 1, y2 - 1
+        if x1 < x2 and y1 < y2 and (x2 - x1) * (y2 - y1) <= 250000:
+            fine = difflib.SequenceMatcher(
+                None, [t[0] for t in a[x1:x2]], [t[0] for t in b[y1:y2]], autojunk=False)
+            ops += [(x1 + p1, x1 + p2, y1 + q1, y1 + q2)
+                    for tag, p1, p2, q1, q2 in fine.get_opcodes() if tag != 'equal']
+        elif x1 < x2 or y1 < y2:
+            ops.append((x1, x2, y1, y2))  # 너무 크면 한 구간으로 둔다
+    return ops
+
+
 def run(path_a, path_b):
     """화면에 찍을 줄들을 돌려준다."""
     out, full = [], []
@@ -57,13 +94,12 @@ def run(path_a, path_b):
         with open(path_b, 'rb') as f:
             b = tokens(f.read())
         size = lambda toks: sum(len(t[0]) for t in toks)
-        ops = [op for op in difflib.SequenceMatcher(
-            None, [t[0] for t in a], [t[0] for t in b], autojunk=False).get_opcodes() if op[0] != 'equal']
+        ops = diff_ops(a, b)
         out.append('전 %d바이트, 후 %d바이트 (차이 %+d). 달라진 곳 %d군데: 전에서 빠진 %d바이트, 후에 생긴 %d바이트' % (
             size(a), size(b), size(b) - size(a), len(ops),
-            sum(size(a[i1:i2]) for _, i1, i2, _, _ in ops), sum(size(b[j1:j2]) for _, _, _, j1, j2 in ops)))
+            sum(size(a[i1:i2]) for i1, i2, _, _ in ops), sum(size(b[j1:j2]) for _, _, j1, j2 in ops)))
         out.append('표기: 16진수 = 바이트 하나, fc(글자수)"모양" = 문자열, "모양" = 그 밖의 글자 덩어리')
-        for n, (_, i1, i2, j1, j2) in enumerate(ops):
+        for n, (i1, i2, j1, j2) in enumerate(ops):
             head = '#%d 전@%d %d바이트 -> 후@%d %d바이트. 바로 앞: ' % (
                 n, a[i1][3] if i1 < len(a) else size(a), size(a[i1:i2]),
                 b[j1][3] if j1 < len(b) else size(b), size(b[j1:j2]))

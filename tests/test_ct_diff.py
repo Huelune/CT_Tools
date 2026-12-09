@@ -2,6 +2,7 @@
 import os
 import sys
 import tempfile
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -41,6 +42,16 @@ class CtDiffTest(unittest.TestCase):
         self.assertIn('전: 03', text)
         self.assertIn('후: 02', text)
         self.assertIn('fc(10)"a{6}_a{3}"', text)
+
+    def test_large_repetitive_file_is_fast(self):
+        item = lambda n: b'\xf7\x00' + s('secret_%05d' % n) + b'\x00' * 40 + b'\x01'
+        a = b'\x00\x01\x05a.b.c@' + b''.join(item(n) for n in range(4000))
+        b = a.replace(item(1234), b'').replace(item(3000), item(3000)[:-1] + b'\x00')
+        start = time.time()
+        text = self.screen(self.write('secret_a', a), self.write('secret_b', b))
+        self.assertLess(time.time() - start, 5)
+        self.assertIn('달라진 곳 2군데', text)
+        self.assertIn('전: 01', text)
 
     def test_many_regions_and_missing(self):
         a = bytes(range(0, 200, 2)) * 2
