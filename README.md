@@ -35,7 +35,7 @@ python ct_diff.py "<전 파일>" "<후 파일>"
 
 ## ct_outputs.py — 필요한 변수만 output으로 남기기
 
-CT에서 output을 전부 추가해 둔 테스트 파일에서, 목록에 없는 변수의 output을 끈다. 실제 CT에서의 확인은 아직 진행 중이다(`todo.md`).
+CT에서 output을 전부 추가해 둔 테스트 파일에서, 목록에 없는 변수의 output을 끈다. 고친 파일이 CT에서 열리고 output이 목록대로 남는 것을 확인했다. input은 아직 다루지 않는다.
 
 ```cmd
 python ct_outputs.py list "<테스트 파일>" ["<표를 쓸 csv>"]
