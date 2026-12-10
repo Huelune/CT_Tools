@@ -43,7 +43,21 @@ class CtDiffTest(unittest.TestCase):
         self.assertIn('차이 -15', text)
         self.assertIn('전: 03', text)
         self.assertIn('후: 02', text)
-        self.assertIn('fc(10)"a{6}_a{3}"', text)
+        self.assertIn('전: S(12) 01', text)                           # 빠진 항목: 문자열은 바이트 수만 보인다
+
+    def test_enum_and_value_change(self):
+        name = lambda text: bytes([1, len(text)]) + text.encode('ascii')
+        head = b'\x00' + name('com.codescroll.ut.model.UtVar') + b'\xfa' + name('com.codescroll.ut.model.InOutFlag')
+        tail = s('secret.name') + b'\x00\x10\x01\x00\x1f'
+        a = head + b'\x01' + tail + b'\x06secret'
+        b = head + b'\x00' + tail + b'\x09secretval'
+        text = self.screen(self.write('secret_a', a), self.write('secret_b', b))
+        self.assertIn('달라진 곳 2군데', text)
+        self.assertIn('전: InOutFlag:1', text)
+        self.assertIn('후: InOutFlag:0', text)
+        self.assertIn('InOutFlag:1 S(13) List(1)', text)
+        self.assertIn('전: B(9)', text)
+        self.assertIn('후: B(12)', text)
 
     def test_large_repetitive_file_is_fast(self):
         item = lambda n: b'\xf7\x00' + s('secret_%05d' % n) + b'\x00' * 40 + b'\x01'

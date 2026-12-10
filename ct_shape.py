@@ -10,7 +10,7 @@
       [이름 배열의 시작, List(n)·Map(n) 원소 n개인 목록·맵, 이름:n enum 의 순서 번호,
       @S·@B·@List·@{이름 앞에 나온 것을 가리킴, @fd 앞에 나온 fd 객체를 가리킴, 나머지는 바이트(16진수).
 
-화면에는 글자를 찍지 않는다. 문자열이 그대로 든 전체 내용은 실행한 폴더의 ct_shape_full.txt 에 쓴다.
+화면에는 글자를 찍지 않는다. 문자열이 그대로 든 전체 내용은 실행한 폴더의 out_shape.txt 에 쓴다.
 """
 import collections
 import os
@@ -24,7 +24,7 @@ from ct_classes import FIRST_ID, definitions
 from fst import fint, is_ct, string_at
 from probe import RUNS, class_name
 
-FULL_NAME = 'ct_shape_full.txt'
+FULL_NAME = 'out_shape.txt'
 SCREEN_LINES, SCREEN_COLS = 40, 118
 HEAD_LINES, SHAPE_LINES = 6, 4       # 머리와 모양 하나에 쓰는 줄 수의 한도
 OPEN = {0x00: '{', 0xfb: '['}

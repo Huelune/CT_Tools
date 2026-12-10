@@ -1,7 +1,7 @@
 """CT 테스트 파일의 구조를 파악한다.
 
 화면에는 구조(형식, 개수, 도구의 클래스·태그 이름)만 찍고 값과 파일 이름은 가린다.
-가리지 않은 전체 내용은 실행한 폴더의 ct_probe_full.txt 에 쓴다(그 파일은 밖으로 보내지 않는다).
+가리지 않은 전체 내용은 실행한 폴더의 out_probe.txt 에 쓴다(그 파일은 밖으로 보내지 않는다).
 
 사용: python probe.py "<파일 또는 폴더>"
 """
@@ -26,7 +26,7 @@ PRIM = {'B': 'byte', 'C': 'char', 'D': 'double', 'F': 'float', 'I': 'int',
 MAGIC = [(b'PK\x03\x04', 'zip'), (b'\xac\xed\x00\x05', 'java 직렬화'),
          (b'\xca\xfe\xba\xbe', 'java class'), (b'\x1f\x8b', 'gzip'),
          (b'SQLite format 3', 'sqlite'), (b'%PDF', 'pdf')]
-FULL_NAME = 'ct_probe_full.txt'
+FULL_NAME = 'out_probe.txt'
 MAX_BYTES = 50 << 20
 SCREEN_LINES, SCREEN_COLS = 40, 118
 

@@ -1,7 +1,7 @@
 """CT 테스트 파일 두 개(고치기 전, 고친 뒤)가 어디서 어떻게 다른지 보여 준다.
 
 CT에서 설정 하나를 바꾸면 파일의 어느 부분이 바뀌는지 알아내는 데 쓴다.
-화면에서는 문자열을 글자 종류만 남기고 가린다. 가리지 않은 내용은 실행한 폴더의 ct_diff_full.txt 에 쓴다.
+표기는 ct_shape.py 와 같다(S 문자열, B 버퍼, 이름:n enum ...). 화면에는 글자를 찍지 않는다. 가리지 않은 내용은 실행한 폴더의 out_diff.txt 에 쓴다.
 
 사용: python ct_diff.py "<전 파일>" "<후 파일>"
 """
@@ -11,31 +11,21 @@ import sys
 import traceback
 import warnings
 
-from fst import string_at
-from probe import RUNS, mask
+from ct_classes import definitions
+from ct_shape import tokens as shape_tokens
 
-FULL_NAME = 'ct_diff_full.txt'
+FULL_NAME = 'out_diff.txt'
 SCREEN_LINES, SCREEN_COLS = 40, 118
 MAX_REGIONS = 11  # 한 곳에 3줄씩, 머리말·요약과 합쳐 한 화면에 들어가는 수
 
 
 def tokens(d):
-    """파일을 (원래 바이트, 화면용 글, 전체용 글, 위치)의 줄로 나눈다. 문자열은 한 덩어리, 나머지는 1바이트씩."""
-    toks, i = [], 0
-    while i < len(d):
-        r = string_at(d, i + 1) if d[i] == 0xfc else None
-        m = None if r else RUNS[0][1].match(d, i)
-        if r:
-            end, s = r[1], r[0]
-            shown = 'fc(%d)"%%s"' % len(s)
-        elif m:
-            end, s = m.end(), m.group().decode('utf-8', 'ignore')
-            shown = '"%s"'
-        else:
-            end, s, shown = i + 1, '', '%02x' % d[i] + '%s'
-        toks.append((d[i:end], shown % mask(s), shown % s, i))
-        i = end
-    return toks
+    """파일을 (원래 바이트, 화면용 글, 전체용 글, 위치)의 줄로 나눈다. 나누는 법과 표기는 ct_shape 와 같다."""
+    toks = shape_tokens(d, definitions(d))[0]
+    ends = [t[0] for t in toks[1:]] + [len(d)]
+    # 문자열과 버퍼는 길이가 바뀐 것을 알 수 있게 바이트 수를 붙인다.
+    return [(d[p:e], '%s(%d)' % (text, e - p) if text in ('S', 'B') else text, full, p)
+            for (p, text, full, _), e in zip(toks, ends)]
 
 
 def show(toks, col, width):
@@ -50,11 +40,11 @@ def show(toks, col, width):
 def diff_ops(a, b):
     """달라진 토큰 구간 (i1, i2, j1, j2)들.
 
-    1바이트 토큰은 같은 값이 너무 많아 통째로 맞추면 매우 느리다. 그래서 문자열에서 끊은 큰 덩어리로
+    짧은 토큰은 같은 값이 너무 많아 통째로 맞추면 매우 느리다. 그래서 문자열에서 끊은 큰 덩어리로
     먼저 맞추고, 달라진 덩어리 안에서만 토큰 단위로 다시 맞춘다.
     """
     def chunks(toks):
-        starts = [0] + [i for i, t in enumerate(toks) if i and len(t[0]) > 1]
+        starts = [0] + [i for i, t in enumerate(toks) if i and t[1].startswith('S(')]
         return list(zip(starts, starts[1:] + [len(toks)]))
 
     def keys(toks, cs):
@@ -97,7 +87,7 @@ def run(path_a, path_b):
         out.append('전 %d바이트, 후 %d바이트 (차이 %+d). 달라진 곳 %d군데: 전에서 빠진 %d바이트, 후에 생긴 %d바이트' % (
             size(a), size(b), size(b) - size(a), len(ops),
             sum(size(a[i1:i2]) for i1, i2, _, _ in ops), sum(size(b[j1:j2]) for _, _, j1, j2 in ops)))
-        out.append('표기: 16진수 = 바이트 하나, fc(글자수)"모양" = 문자열, "모양" = 그 밖의 글자 덩어리')
+        out.append('표기: S(n)·B(n) n바이트 문자열·버퍼, T(n) 글자, {이름 객체, List(n) 목록, 이름:n enum, @.. 참조, 16진수')
         for n, (i1, i2, j1, j2) in enumerate(ops):
             head = '#%d 전@%d %d바이트 -> 후@%d %d바이트. 바로 앞: ' % (
                 n, a[i1][3] if i1 < len(a) else size(a), size(a[i1:i2]),

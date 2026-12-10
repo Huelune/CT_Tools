@@ -7,7 +7,7 @@
 번호마다 객체·enum·배열로 몇 번 나오는지, enum 이면 어떤 순서 번호가 몇 번 나오는지 센다.
 
 화면에는 도구(CT, java)의 클래스 이름만 그대로 찍고 나머지는 가린다.
-전체 표는 실행한 폴더의 ct_classes.csv 에 쓴다(밖으로 보내지 않는다).
+전체 표는 실행한 폴더의 out_classes.csv 에 쓴다(밖으로 보내지 않는다).
 """
 import collections
 import csv
@@ -20,8 +20,8 @@ import warnings
 from fst import is_ct
 from probe import class_name, mask
 
-CSV_NAME = 'ct_classes.csv'
-LOG_NAME = 'ct_classes_error.txt'
+CSV_NAME = 'out_classes.csv'
+LOG_NAME = 'out_classes_error.txt'
 SCREEN_LINES, SCREEN_COLS = 40, 118
 PAGE = SCREEN_LINES - 6
 FIRST_ID = 1000                                   # FST 의 FIRST_USER_CLZ_ID
@@ -68,7 +68,7 @@ def uses(d, defs, extra=50):
 
 
 def run(path, start=None):
-    """화면에 찍을 줄들을 돌려준다. 전체 표는 실행한 폴더의 ct_classes.csv 에 쓴다."""
+    """화면에 찍을 줄들을 돌려준다. 전체 표는 실행한 폴더의 out_classes.csv 에 쓴다."""
     try:
         with open(path, 'rb') as f:
             d = f.read()
