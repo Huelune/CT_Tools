@@ -7,6 +7,14 @@ def is_ct(d):
     return d[:2] == b'\x00\x01' and b'.' in name and max(name) < 128 and len(name) == d[2]
 
 
+def fint(d, i):
+    """i 위치의 FInt(길이, enum 순서 번호, 참조 위치에 쓰는 정수). (값, 다음 위치)"""
+    if d[i] in (0x80, 0x81):
+        size = 2 if d[i] == 0x80 else 4
+        return int.from_bytes(d[i + 1:i + 1 + size], 'little', signed=True), i + 1 + size
+    return (d[i] - 256 if d[i] > 127 else d[i]), i + 1
+
+
 def string_at(d, i):
     """i 위치의 길이 + 글자들. (문자열, 다음 위치) 또는 None."""
     if i >= len(d):
