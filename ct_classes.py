@@ -17,7 +17,7 @@ import sys
 import traceback
 import warnings
 
-from ct_tests import is_ct
+from fst import is_ct
 from probe import class_name, mask
 
 CSV_NAME = 'ct_classes.csv'

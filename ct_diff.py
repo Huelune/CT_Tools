@@ -11,7 +11,7 @@ import sys
 import traceback
 import warnings
 
-from ct_tests import string_at
+from fst import string_at
 from probe import RUNS, mask
 
 FULL_NAME = 'ct_diff_full.txt'

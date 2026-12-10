@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import ct_diff  # noqa: E402
-from test_ct_tests import s  # noqa: E402
+from test_fst import s  # noqa: E402
 
 HEX_SECRET = ' '.join('%02x' % c for c in b'secret')
 
