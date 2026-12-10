@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import ct_diff  # noqa: E402
-from test_fst import s  # noqa: E402
+from test_fst import s, width  # noqa: E402
 
 HEX_SECRET = ' '.join('%02x' % c for c in b'secret')
 
@@ -31,7 +31,7 @@ class CtDiffTest(unittest.TestCase):
         self.assertNotIn('secret', text.lower())
         self.assertNotIn(HEX_SECRET, text)
         self.assertLessEqual(len(lines), 40)
-        self.assertTrue(all(len(ln) <= 120 for ln in lines))
+        self.assertTrue(all(width(ln) <= 120 for ln in lines), max(lines, key=width))
         return text
 
     def test_removed_item_and_count(self):

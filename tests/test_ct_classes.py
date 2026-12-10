@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import ct_classes  # noqa: E402
-from test_fst import s  # noqa: E402
+from test_fst import s, width  # noqa: E402
 
 
 def name(text, mode=1):
@@ -35,7 +35,7 @@ class CtClassesTest(unittest.TestCase):
         text = '\n'.join(lines)
         self.assertNotIn('secret', text.lower())
         self.assertLessEqual(len(lines), 40)
-        self.assertTrue(all(len(ln) <= 120 for ln in lines))
+        self.assertTrue(all(width(ln) <= 120 for ln in lines), max(lines, key=width))
         return text
 
     def test_table(self):

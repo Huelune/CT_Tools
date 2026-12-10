@@ -87,7 +87,7 @@ def run(path, start=None):
         safe = [name for ok, name in shown if ok]
         common = os.path.commonprefix(safe).rpartition('.')[0] if len(safe) > 1 else ''
         first = max(int(start or FIRST_ID) - FIRST_ID, 0)
-        lines = ['파일 %d바이트, 클래스 %d개(%d번부터 적힌 순서대로). 이름은 처음 한 번만 적히고 그 뒤로는 번호로 나온다.' % (
+        lines = ['파일 %d바이트, 클래스 %d개. 번호는 이름이 처음 적힌 순서다(%d번부터).' % (
                      len(d), len(rows), FIRST_ID),
                  "이름의 '~' = %s" % (common or '(없음)'),
                  '번호   객체   enum   배열  그 밖  이름 [enum 이면 순서 번호별 횟수]']

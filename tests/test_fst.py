@@ -14,6 +14,11 @@ def s(text):
     return b'\xfc' + size + body
 
 
+def width(line):
+    """화면에서 차지하는 칸 수. 한글은 두 칸이다."""
+    return sum(2 if ord(c) > 0x7f else 1 for c in line)
+
+
 class FstTest(unittest.TestCase):
     def test_string_at(self):
         for text in ('abc', '한글 name', 'x' * 300):
