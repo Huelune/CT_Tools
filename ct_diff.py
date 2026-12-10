@@ -42,13 +42,19 @@ def diff_ops(a, b):
 
     짧은 토큰은 같은 값이 너무 많아 통째로 맞추면 매우 느리다. 그래서 문자열에서 끊은 큰 덩어리로
     먼저 맞추고, 달라진 덩어리 안에서만 토큰 단위로 다시 맞춘다.
+
+    참조(@..)는 가리키는 위치가 아니라 가리키는 것의 종류로 견준다. 앞에서 길이가 바뀌면 뒤의 참조는 뜻이
+    같아도 위치 값이 모두 달라지기 때문이다.
     """
+    def key(t):
+        return t[1] if t[1].startswith('@') else t[0]
+
     def chunks(toks):
         starts = [0] + [i for i, t in enumerate(toks) if i and t[1].startswith('S(')]
         return list(zip(starts, starts[1:] + [len(toks)]))
 
     def keys(toks, cs):
-        return [b''.join(t[0] for t in toks[s:e]) for s, e in cs]
+        return [tuple(key(t) for t in toks[s:e]) for s, e in cs]
 
     ca, cb = chunks(a), chunks(b)
     ops = []
@@ -60,13 +66,13 @@ def diff_ops(a, b):
         x2 = ca[i2 - 1][1] if i2 > i1 else x1
         y1 = cb[j1][0] if j1 < len(cb) else len(b)
         y2 = cb[j2 - 1][1] if j2 > j1 else y1
-        while x1 < x2 and y1 < y2 and a[x1][0] == b[y1][0]:
+        while x1 < x2 and y1 < y2 and key(a[x1]) == key(b[y1]):
             x1, y1 = x1 + 1, y1 + 1
-        while x1 < x2 and y1 < y2 and a[x2 - 1][0] == b[y2 - 1][0]:
+        while x1 < x2 and y1 < y2 and key(a[x2 - 1]) == key(b[y2 - 1]):
             x2, y2 = x2 - 1, y2 - 1
         if x1 < x2 and y1 < y2 and (x2 - x1) * (y2 - y1) <= 250000:
             fine = difflib.SequenceMatcher(
-                None, [t[0] for t in a[x1:x2]], [t[0] for t in b[y1:y2]], autojunk=False)
+                None, [key(t) for t in a[x1:x2]], [key(t) for t in b[y1:y2]], autojunk=False)
             ops += [(x1 + p1, x1 + p2, y1 + q1, y1 + q2)
                     for tag, p1, p2, q1, q2 in fine.get_opcodes() if tag != 'equal']
         elif x1 < x2 or y1 < y2:

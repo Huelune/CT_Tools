@@ -59,6 +59,16 @@ class CtDiffTest(unittest.TestCase):
         self.assertIn('전: B(9)', text)
         self.assertIn('후: B(12)', text)
 
+    def test_shifted_reference_is_not_a_difference(self):
+        head = b'\x00\x01\x05a.b.c@'
+        tail = lambda at: s('secret_one') + b'\x05' + bytes([0xf9, at]) + b'\x06'
+        a = head + b'\x01' + tail(len(head) + 1)
+        b = head + b'\x02\x03\x04' + tail(len(head) + 3)        # 앞이 2바이트 늘어 참조의 위치 값이 달라진다
+        text = self.screen(self.write('secret_a', a), self.write('secret_b', b))
+        self.assertIn('달라진 곳 1군데', text)
+        self.assertIn('전: 01', text)
+        self.assertIn('후: 02 03 04', text)
+
     def test_large_repetitive_file_is_fast(self):
         item = lambda n: b'\xf7\x00' + s('secret_%05d' % n) + b'\x00' * 40 + b'\x01'
         a = b'\x00\x01\x05a.b.c@' + b''.join(item(n) for n in range(4000))
