@@ -33,7 +33,9 @@ OUT_DIR = 'ct_out'
 MISSING_NAME = 'ct_outputs_notfound.txt'
 FULL_NAME = 'ct_outputs_full.txt'
 SCREEN_LINES, SCREEN_COLS = 40, 118
-# shortcut: 견본 파일 하나에서 본 모양이다. 다른 프로젝트의 파일에서 변수가 0개로 나오면 look 으로 다시 확인한다.
+# 1003번 클래스의 객체 안에 든 1004번 enum 이고, 뒤 1바이트가 그 순서 번호다(FORMAT.md).
+# shortcut: 번호는 파일에 클래스가 적힌 순서라 견본 파일 하나에서만 확인했다. 다른 프로젝트의 파일에서 변수가
+# 0개로 나오면 ct_classes.py 로 번호를 다시 확인한다.
 SIG = b'\xff\xeb\x03\x06\xfa\xff\xec\x03'
 ON, OFF = 2, 0
 NAME_GAP = 16  # 표시와 이름 사이가 이보다 멀면 그 표시의 이름으로 보지 않는다(견본에서는 10)
